@@ -40,13 +40,19 @@ jobs:
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
-
+        with:
+          packages: ''
+  
       - name: Install Android NDK and CMake
         run: |
-          sdkmanager --install \
-            "ndk;${NDK_VERSION}" \
-            "cmake;3.22.1"
+          yes | sdkmanager --licenses
+          sdkmanager --install "platform-tools" "platforms;android-35" "ndk;28.2.13676358" "cmake;3.22.1"
 
+      - name: Configure Android NDK
+        run: |
+          echo "NDK_VERSION=28.2.13676358" >> $GITHUB_ENV
+          echo "TOOLCHAIN=$ANDROID_SDK_ROOT/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin" >> $GITHUB_ENV
+      
       - name: Install build dependencies
         run: |
           sudo apt-get update
