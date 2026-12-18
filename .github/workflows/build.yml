@@ -20,13 +20,22 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-           submodules: recursive
-           fetch-depth: 0
+           submodules: false
+           fetch-depth: 1
+
+      - name: Initialize FFmpeg
+        run: |
+          git submodule update --init --depth 1 third-party/ffmpeg
+        timeout-minutes: 10
+
+      - name: Initialize x264
+        run: |
+          git submodule update --init --depth 1 third-party/x264
+        timeout-minutes: 10
 
       - name: Verify submodules
         run: |
-          git submodule status --recursive
-          ls -lah third-party/
+          git submodule status
           ls -lah third-party/ffmpeg/
           ls -lah third-party/x264/
 
