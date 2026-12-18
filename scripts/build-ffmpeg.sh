@@ -53,18 +53,18 @@ case "$PLATFORM" in
         CONFIGURE_EXTRA=(
             --enable-jni
             --enable-mediacodec
-            --enable-neon
             --enable-gpl
             --enable-libx264
-
             --enable-pic
 
             --extra-cflags="-fPIC -fvisibility=hidden -I$X264_PREFIX/include"
             --extra-cxxflags="-fPIC -fvisibility=hidden"
-
-            # x264 library
             --extra-ldflags="-L$X264_PREFIX/lib"
         )
+
+        if [[ "$ARCH" == "aarch64" ]]; then
+            CONFIGURE_EXTRA+=(--enable-neon)
+        fi
 
         ;;
 
