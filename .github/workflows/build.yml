@@ -2,10 +2,6 @@
 name: Android Build
 
 on:
-  push:
-    branches: [ master ]
-  pull_request:
-    branches: [ master ]
   workflow_dispatch:
 
 permissions:
@@ -15,29 +11,26 @@ jobs:
   build:
     name: Build Android APK
     runs-on: ubuntu-latest
+    timeout-minutes: 90
+
+    env:
+      ANDROID_API: 24
+      NDK_VERSION: 28.2.13676358
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-           submodules: false
-           fetch-depth: 1
+          submodules: false
+          fetch-depth: 1
 
       - name: Initialize FFmpeg
-        run: |
-          git submodule update --init --depth 1 third-party/ffmpeg
+        run: git submodule update --init --depth 1 third-party/ffmpeg
         timeout-minutes: 10
 
       - name: Initialize x264
-        run: |
-          git submodule update --init --depth 1 third-party/x264
+        run: git submodule update --init --depth 1 third-party/x264
         timeout-minutes: 10
-
-      - name: Verify submodules
-        run: |
-          git submodule status
-          ls -lah third-party/ffmpeg/
-          ls -lah third-party/x264/
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -45,36 +38,105 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android NDK and CMake
+        run: |
+          sdkmanager --install \
+            "ndk;${NDK_VERSION}" \
+            "cmake;3.22.1"
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
+            nasm \
+            yasm \
+            pkg-config \
+            autoconf \
+            automake \
+            libtool \
+            perl
+
+      - name: Setup Native Toolchain
+        run: |
+          echo "TOOLCHAIN=$ANDROID_SDK_ROOT/ndk/$NDK_VERSION/toolchains/llvm/prebuilt/linux-x86_64/bin" >> "$GITHUB_ENV"
+
+      - name: Build Android Native Libraries
+        run: |
+          chmod +x scripts/*.sh
+
+          export JOBS=$(nproc)
+
+          echo "========================================"
+          echo "Building Android native dependencies"
+          echo "========================================"
+
+          for ARCH in aarch64 x86_64; do
+
+            echo ""
+            echo "========================================"
+            echo "Building x264: $ARCH"
+            echo "========================================"
+
+            PLATFORM=android \
+            ARCH="$ARCH" \
+            API_LEVEL="$ANDROID_API" \
+            TOOLCHAIN="$TOOLCHAIN" \
+            scripts/build-x264.sh
+
+            echo ""
+            echo "========================================"
+            echo "Building FFmpeg: $ARCH"
+            echo "========================================"
+
+            PLATFORM=android \
+            ARCH="$ARCH" \
+            API_LEVEL="$ANDROID_API" \
+            TOOLCHAIN="$TOOLCHAIN" \
+            scripts/build-ffmpeg.sh
+
+            echo ""
+            echo "========================================"
+            echo "Building KEditor: $ARCH"
+            echo "========================================"
+
+            PLATFORM=android \
+            ARCH="$ARCH" \
+            API_LEVEL="$ANDROID_API" \
+            TOOLCHAIN="$TOOLCHAIN" \
+            scripts/build-keditor.sh
+
+          done
+
+      - name: Verify Native Libraries
+        run: |
+          for ABI in arm64-v8a x86_64; do
+            echo "Checking $ABI"
+
+            test -f "native/ffmpeg/android/$ABI/lib/libavutil.a"
+            test -f "native/ffmpeg/android/$ABI/lib/libavcodec.a"
+            test -f "native/x264/android/$ABI/lib/libx264.a"
+            test -f "native/keditor/lib/android/$ABI/lib/libkeditor.a"
+          done
+
+          echo "All native libraries generated successfully!"
+
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Generate debug keystore
-        run: |
-          keytool -genkeypair \
-            -keystore "$GITHUB_WORKSPACE/debug.keystore" \
-            -storepass android \
-            -alias androiddebugkey \
-            -keypass android \
-            -keyalg RSA \
-            -keysize 2048 \
-            -validity 10000 \
-            -dname "CN=Android Debug,O=Android,C=US"
-
-      - name: Verify debug keystore
-        run: |
-          ls -l "$GITHUB_WORKSPACE/debug.keystore"
-          keytool -list \
-            -keystore "$GITHUB_WORKSPACE/debug.keystore" \
-            -storepass android
-
       - name: Build Debug APK
-        run: ./gradlew assembleDebug
+        run: ./gradlew assembleDebug --stacktrace
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: app-debug
-          path: app/build/outputs/apk/debug/*.apk
+          path: samples/sample-android/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7
